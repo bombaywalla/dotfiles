@@ -40,6 +40,51 @@ Shared files hold no identity, so any machine can take them.  The
 `Makefile` lists them in `SHARED`.  `PRIMARY` lists the shared files
 and the primary machine's own files.
 
+## zsh startup files
+
+zsh reads `.zshenv`, then `.zprofile`, then `.zshrc`.  Which of them it
+reads depends on the kind of shell.
+
+- `.zshenv` is for every shell.  It puts Homebrew first on `PATH`.
+  Without it, `ssh host <command>` finds Apple's `git` and `python3`.
+- `.zprofile` is for login shells.  macOS's `/etc/zprofile` runs
+  `path_helper`, which reorders `PATH` after `.zshenv`.  So `.zprofile`
+  puts Homebrew first again, then adds the other directories.
+- `.zshrc` is for interactive shells.
+
+Commit `1a3dcc3` has the details of this split.  Commit `eeb1ac2`
+explains why Emacs takes the API keys from the shell.
+
+### Where a new line goes
+
+| Line | File |
+| --- | --- |
+| Environment variable for one machine, not secret | `~/.zshenv.local` |
+| `PATH` change for one machine, or a value from a slow command | `~/.zprofile.local` |
+| Alias, or a variable used only at a prompt, for one machine | `~/.zshrc.local` |
+| Secret | `~/.envsecrets` |
+| Setting for every machine, or one that depends only on what is installed | The shared file for that kind of shell |
+
+The two files that set environment variables use different formats:
+
+- `~/.envsecrets` has plain `KEY=value` lines, without `export`.
+  `~/.zshrc.local` sources it under `set -a`, which exports every
+  variable the file assigns.  Other tools that read `KEY=value` files,
+  such as `docker --env-file`, can then use it too.
+- `~/.zshenv.local` needs `export KEY=value`.  `.zshenv` sources it
+  without `set -a`, so a plain `KEY=value` does not reach the programs
+  that the shell starts.
+
+Two limits apply to environment variables:
+
+- Every new zsh reads `~/.zshenv.local` and sets its variables again.
+  With `export FOO=bar` there, `FOO=x some-zsh-script` runs with
+  `FOO=bar`.  To let a caller override the value, write
+  `export FOO=${FOO:-bar}`.
+- Emacs started as a GUI app copies only the variables listed in
+  `exec-path-from-shell-variables`, in `.emacs.d/init.el`.  Add the
+  name there if Emacs needs the variable.
+
 ## Requirements
 
 - macOS, with `make`.
